@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Indic Context-Guided Translation Demo</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- React & ReactDOM -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <!-- Babel Standalone for JSX -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <!-- Google Fonts for Devanagari and clean UI -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    .font-devanagari { font-family: 'Noto Sans Devanagari', sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen py-8 px-4">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    const QUICK_SAMPLES = {
+      mr: [
+        "आज त्याच्या डोक्यात काहीतरी वेगळंच शिजतंय, पण तो कोणालाच त्याचा थांगपत्ता लागू देत नाही",
+        "त्याने संपूर्ण सभेसमोर माझे नाक कापले.",
+        "छान! तू तर कमालच केलीस, सगळंच काम बिघडून ठेवलंस.",
+        "परीक्षेचा निकाल जाहीर होताच विद्यार्थ्याचे हात-पाय गळाले.",
+        "स्वयंपाक्याने डाळीत पडलेला काळा खडा बाहेर काढला."
+      ],
+      hi: [
+        "उसके दिमाग में खिचड़ी पक रही है, लेकिन वह किसी को भनक तक नहीं लगने दे रहा।",
+        "उसने भरी पंचायत में मेरी नाक कटवा दी।",
+        "अचानक अधिकारियों की चुप्पी देखकर लगा कि दाल में कुछ काला है।",
+        "वाह! तुमने तो कमाल ही कर दिया, पूरा काम बिगाड़ कर रख दिया।",
+        "परीक्षा हॉल में प्रश्नपत्र देखते ही छात्र के हाथ-पैर फूल गए।",
+        "गेंद लगने से खिलाड़ी की नाक पर गहरी चोट लग गई।"
+      ]
+    };
+
+    function App() {
+      const [lang, setLang] = useState('mr'); // default to Marathi as shown in user's test
+      const [inputText, setInputText] = useState('आज त्याच्या डोक्यात काहीतरी वेगळंच शिजतंय, पण तो कोणालाच त्याचा थांगपत्ता लागू देत नाही');
+      const [isLoading, setIsLoading] = useState(false);
+      const [result, setResult] = useState(null);
+      const [copied, setCopied] = useState(false);
+
+      const handleTranslate = async (textToTranslate = inputText, selectedLang = lang) => {
+        if (!textToTranslate || !textToTranslate.trim()) return;
+        setIsLoading(true);
+        try {
+          const res = await fetch('/api/translate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              text: textToTranslate,
+              lang: selectedLang,
+              use_context: true
+            })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            setResult(data);
+          } else {
+            console.error('Translation failed', res.status);
+          }
+        } catch (err) {
+          console.error(err);
+        } finally {
+          setIsLoading(false);
+        }
+      };
+
+      // Auto translate on initial load
+      useEffect(() => {
+        handleTranslate(inputText, lang);
+      }, []);
+
+      const onLanguageChange = (newLang) => {
+        setLang(newLang);
+        const sample = QUICK_SAMPLES[newLang][0];
+        setInputText(sample);
+        handleTranslate(sample, newLang);
+      };
+
+      const copyToClipboard = (text) => {
+        navigator.clipboard.writeText(text);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      };
+
+      const speakText = (text) => {
+        if ('speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+          const utterance = new SpeechSynthesisUtterance(text);
+          utterance.lang = 'en-US';
+          window.speechSynthesis.speak(utterance);
+        }
+      };
+
+      // Category badge color helper
+      const getCategoryBadge = (cat) => {
+        switch (cat?.toLowerCase()) {
+          case 'idiom':
+            return <span className="bg-indigo-100 text-indigo-800 text-xs font-bold px-2.5 py-1 rounded-full border border-indigo-200">🎯 IDIOM / वाक्प्रचार</span>;
+          case 'sarcasm':
+            return <span className="bg-amber-100 text-amber-800 text-xs font-bold px-2.5 py-1 rounded-full border border-amber-200">😏 SARCASM / व्यंग्य</span>;
+          case 'irony':
+            return <span className="bg-rose-100 text-rose-800 text-xs font-bold px-2.5 py-1 rounded-full border border-rose-200">🎭 IRONY / विडंबना</span>;
+          case 'figurative':
+            return <span className="bg-blue-100 text-blue-800 text-xs font-bold px-2.5 py-1 rounded-full border border-blue-200">💡 FIGURATIVE / लाक्षणिक</span>;
+          default:
+            return <span className="bg-emerald-100 text-emerald-800 text-xs font-bold px-2.5 py-1 rounded-full border border-emerald-200">📖 LITERAL / शाब्दिक</span>;
+        }
+      };
+
+      return (
+        <div className="max-w-4xl mx-auto">
+          {/* Main Card */}
+          <div className="bg-white rounded-2xl shadow-lg border border-slate-200 overflow-hidden">
+            {/* Header */}
+            <div className="bg-gradient-to-r from-indigo-700 to-indigo-900 text-white p-6">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-xl md:text-2xl font-bold tracking-tight">Context-Guided Indic Translation</h1>
+                  <p className="text-indigo-200 text-xs md:text-sm mt-1">
+                    Translates Hindi & Marathi into natural English, preserving idiomatic and contextual meaning.
+                  </p>
+                </div>
+
+                {/* Language Switcher */}
+                <div className="inline-flex rounded-xl bg-indigo-950/70 p-1 border border-indigo-500/30">
+                  <button
+                    onClick={() => onLanguageChange('mr')}
+                    className={`px-3 py-1.5 rounded-lg text-xs md:text-sm font-semibold transition ${
+                      lang === 'mr' ? 'bg-white text-indigo-900 shadow-sm' : 'text-indigo-200 hover:text-white'
+                    }`}
+                  >
+                    🚩 Marathi → English
+                  </button>
+                  <button
+                    onClick={() => onLanguageChange('hi')}
+                    className={`px-3 py-1.5 rounded-lg text-xs md:text-sm font-semibold transition ${
+                      lang === 'hi' ? 'bg-white text-indigo-900 shadow-sm' : 'text-indigo-200 hover:text-white'
+                    }`}
+                  >
+                    🇮🇳 Hindi → English
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Body */}
+            <div className="p-6 space-y-6">
+              {/* Input Area */}
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="text-sm font-bold text-slate-700 flex items-center gap-1.5">
+                    <span>Enter {lang === 'mr' ? 'Marathi' : 'Hindi'} Sentence</span>
+                    <span className="text-xs font-normal text-slate-400 font-devanagari">
+                      ({lang === 'mr' ? 'मराठी देवनागरी' : 'हिंदी देवनागरी'})
+                    </span>
+                  </label>
+                  {inputText && (
+                    <button
+                      onClick={() => setInputText('')}
+                      className="text-xs text-slate-400 hover:text-slate-600 transition"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+
+                <textarea
+                  rows="3"
+                  value={inputText}
+                  onChange={(e) => setInputText(e.target.value)}
+                  placeholder={
+                    lang === 'mr'
+                      ? 'येथे कोणतेही मराठी वाक्य लिहा किंवा पेस्ट करा...'
+                      : 'यहाँ कोई भी हिंदी वाक्य लिखें या पेस्ट करें...'
+                  }
+                  className="w-full font-devanagari text-base md:text-lg p-3.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition resize-none"
+                ></textarea>
+
+                {/* Translate Button */}
+                <div className="mt-3 flex items-center justify-between">
+                  <span className="text-xs text-slate-400">
+                    {inputText.length} characters
+                  </span>
+                  <button
+                    onClick={() => handleTranslate()}
+                    disabled={isLoading || !inputText.trim()}
+                    className="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-md transition flex items-center gap-2 disabled:opacity-50"
+                  >
+                    {isLoading ? (
+                      <>
+                        <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                        <span>Translating...</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>✨ Translate & Analyze</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {/* Quick Sample Suggestions */}
+              <div className="pt-2">
+                <span className="text-xs font-semibold text-slate-500 block mb-2">Or try one of these test samples:</span>
+                <div className="flex flex-wrap gap-2">
+                  {QUICK_SAMPLES[lang].map((s, idx) => (
+                    <button
+                      key={idx}
+                      onClick={() => {
+                        setInputText(s);
+                        handleTranslate(s, lang);
+                      }}
+                      className="text-xs font-devanagari bg-slate-50 hover:bg-indigo-50 hover:text-indigo-900 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 transition truncate max-w-xs"
+                      title={s}
+                    >
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* OUTPUT SECTION */}
+              {result && (
+                <div className="pt-4 border-t border-slate-200 space-y-4">
+                  {/* 1. Proposed Translation (Main Output) */}
+                  <div className="bg-indigo-950 text-white rounded-xl p-5 shadow-sm border border-indigo-900">
+                    <div className="flex items-center justify-between mb-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold tracking-wider uppercase text-emerald-400 bg-emerald-950/60 border border-emerald-500/40 px-2.5 py-0.5 rounded-full">
+                          🌟 Contextual Translation (Natural English)
+                        </span>
+                        {getCategoryBadge(result.category)}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => speakText(result.proposed_translation)}
+                          title="Listen pronunciation"
+                          className="text-xs bg-indigo-900/80 hover:bg-indigo-800 text-indigo-200 px-2 py-1 rounded"
+                        >
+                          🔊 Listen
+                        </button>
+                        <button
+                          onClick={() => copyToClipboard(result.proposed_translation)}
+                          title="Copy"
+                          className="text-xs bg-indigo-900/80 hover:bg-indigo-800 text-indigo-200 px-2 py-1 rounded"
+                        >
+                          {copied ? '✅ Copied' : '📋 Copy'}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="text-xl md:text-2xl font-bold text-white mt-3 leading-snug">
+                      "{result.proposed_translation}"
+                    </div>
+                  </div>
+
+                  {/* 2. Contextual Meaning Box */}
+                  <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="text-base">💡</span>
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-blue-900">
+                        Contextual Meaning & Interpretation:
+                      </h3>
+                    </div>
+                    <p className="text-sm text-blue-950 font-medium ml-6 leading-relaxed">
+                      {result.intended_meaning}
+                    </p>
+                    {result.detected_expression && result.detected_expression !== 'none' && (
+                      <div className="mt-2 ml-6 text-xs text-blue-800">
+                        <strong>Identified Expression:</strong> <span className="font-devanagari font-semibold">{result.detected_expression}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 3. Baseline Literal Translation (Comparison) */}
+                  <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-4 text-xs text-amber-950">
+                    <div className="flex items-center justify-between mb-1">
+                      <div className="font-bold flex items-center gap-1.5 text-amber-900">
+                        <span>⚠️ Standard Literal Translation (Baseline):</span>
+                      </div>
+                      <span className="text-[11px] text-rose-600 font-semibold">❌ Word-for-word translation</span>
+                    </div>
+                    <p className="text-sm italic font-medium text-slate-700 my-1">
+                      "{result.baseline_translation}"
+                    </p>
+                    <div className="text-[11px] text-amber-800/90 mt-1.5">
+                      <strong>Why baseline is flawed:</strong> Standard machine translation naively translates idiomatic phrases word-for-word, producing confusing or absurd English.
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Minimal Footer */}
+          <div className="text-center text-xs text-slate-400 mt-6">
+            Context-Guided Indic Translation Project | Qwen2.5-3B + IndicTrans2 Architecture
+          </div>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>
